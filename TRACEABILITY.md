@@ -1,0 +1,37 @@
+# Requirements Traceability Matrix (FR-01 to FR-18)
+
+This document maps all Functional Requirements (**FR-01** through **FR-18**) to their concrete implementation modules in `securecare_core/`, interactive UI views in `app.py`, and automated unit test coverage in `tests/test_securecare.py`.
+
+| Requirement ID | Requirement Description | Implementation Module | UI / Dashboard Location | Unit Test Mapping | Status |
+|---|---|---|---|---|---|
+| **FR-01** | User authentication with salted PBKDF2-HMAC-SHA256 password hashing (100,000 iterations). | `securecare_core/auth.py` (`AuthManager.hash_password`, `verify_password`) | Sidebar Login Form (`app.py`) | `tests/test_securecare.py::test_password_hashing_and_verification` | ✅ VERIFIED |
+| **FR-02** | Time-based One-Time Password (TOTP) Multi-Factor Authentication (RFC 6238). | `securecare_core/auth.py` (`AuthManager.verify_totp`, `generate_totp_secret`) | Sidebar MFA Token Input & Quick-fill | `tests/test_securecare.py::test_totp_mfa_generation_and_validation` | ✅ VERIFIED |
+| **FR-03** | Deny-by-default Zero Trust authorization engine blocking anonymous or unauthorized callers. | `securecare_core/rbac.py` (`AccessController.evaluate_access`, `enforce`) | Global Zero Trust policy middleware | `tests/test_securecare.py::test_zero_trust_deny_by_default` | ✅ VERIFIED |
+| **FR-04** | Role-Based Access Control enforcing boundaries across Patient, Provider, Researcher, and Administrator. | `securecare_core/rbac.py` (`ROLE_CAPABILITIES`, separation of duties) | Role-specific views & navigation in `app.py` | `tests/test_securecare.py::test_patient_isolation`, `test_admin_separation_of_duties` | ✅ VERIFIED |
+| **FR-05** | AES-256-GCM envelope encryption generating ephemeral 256-bit DEK wrapped in Master KEK. | `securecare_core/crypto.py` (`CryptoManager.encrypt_envelope`) | Provider Ingest Record Form (`app.py`) | `tests/test_securecare.py::test_aes_gcm_envelope_encryption` | ✅ VERIFIED |
+| **FR-06** | Cryptographic integrity verification via AES-GCM 16-byte authentication tag rejection. | `securecare_core/crypto.py` (`CryptoManager.decrypt_envelope`) | Record Decryption Viewer (`app.py`) | `tests/test_securecare.py::test_tampered_ciphertext_fails_auth_tag` | ✅ VERIFIED |
+| **FR-07** | Fine-grained patient consent granting with category scoping and expiration windows. | `securecare_core/consent.py` (`ConsentManager.grant_consent`) | Patient "Consent Management" page (`app.py`) | `tests/test_securecare.py::test_consent_lifecycle` | ✅ VERIFIED |
+| **FR-08** | Instant patient consent revocation halting provider access downstream in real time. | `securecare_core/consent.py` (`ConsentManager.revoke_consent`) | Patient "Revoke Directive" button (`app.py`) | `tests/test_securecare.py::test_consent_lifecycle` | ✅ VERIFIED |
+| **FR-09** | Out-of-band clinical access request lifecycle (submit, review, approve, deny). | `securecare_core/consent.py` (`ConsentManager.submit_access_request`, `review_access_request`) | Provider "Request Access" & Patient "Review Requests" (`app.py`) | `tests/test_securecare.py::test_access_request_workflow` | ✅ VERIFIED |
+| **FR-10** | HIPAA Safe Harbor de-identification stripping 18 direct identifiers for researchers. | `securecare_core/crypto.py` (`CryptoManager.anonymize_for_research`) | Researcher "HIPAA De-Identified Cohorts" (`app.py`) | `tests/test_securecare.py::test_hipaa_safe_harbor_anonymization` | ✅ VERIFIED |
+| **FR-11** | End-to-end encrypted clinical record ingestion and multicloud replication. | `securecare_core/records.py` (`RecordManager.create_record`) | Provider "Ingest Encrypted Record" (`app.py`) | `tests/test_securecare.py::test_multicloud_failover` | ✅ VERIFIED |
+| **FR-12** | Simulated multicloud storage adapters (AWS, Azure, GCP) with zero-downtime failover. | `securecare_core/cloud_storage.py` (`CloudStorageAdapter.retrieve_with_failover`) | Administrator "Multicloud Infrastructure" (`app.py`) | `tests/test_securecare.py::test_multicloud_failover` | ✅ VERIFIED |
+| **FR-13** | Scikit-Learn Isolation Forest machine learning model training on baseline healthcare telemetry. | `securecare_core/anomaly_detector.py` (`AnomalyDetector.train_baseline_model`) | Initialized upon core startup & Admin Sentinel | `tests/test_securecare.py::test_isolation_forest_anomaly_detection` | ✅ VERIFIED |
+| **FR-14** | Real-time anomaly detection and normalized 0–100 explainable risk scoring. | `securecare_core/anomaly_detector.py` (`AnomalyDetector.evaluate_telemetry`) | Admin "AI Threat Detection & Sentinel" (`app.py`) | `tests/test_securecare.py::test_isolation_forest_anomaly_detection` | ✅ VERIFIED |
+| **FR-15** | Interactive attack simulation (credential stuffing, bulk exfiltration, off-hours access). | `securecare_core/anomaly_detector.py` (`AnomalyDetector.simulate_threat`) | Admin "Demonstration Threat Simulator" (`app.py`) | `tests/test_securecare.py::test_isolation_forest_anomaly_detection` | ✅ VERIFIED |
+| **FR-16** | Blockchain-inspired SHA-256 hash-linked immutable audit ledger logging all security events. | `securecare_core/audit.py` (`AuditLedger.log_event`) | Admin & Patient "Audit Ledger" views (`app.py`) | `tests/test_securecare.py::test_audit_ledger_chain_and_tamper_detection` | ✅ VERIFIED |
+| **FR-17** | Cryptographic audit chain verification and disposable-copy tamper detection demonstration. | `securecare_core/audit.py` (`AuditLedger.verify_integrity`, `simulate_tampering_on_disposable_copy`) | Admin "Audit Ledger & Tamper Proof" (`app.py`) | `tests/test_securecare.py::test_audit_ledger_chain_and_tamper_detection` | ✅ VERIFIED |
+| **FR-18** | Continuous regulatory compliance assessment against HIPAA Security Rule §164.312 and GDPR. | `securecare_core/compliance.py` (`ComplianceMonitor.evaluate_live_compliance`) | Admin "Admin Overview & Compliance" (`app.py`) | Validated via `ComplianceMonitor` live checks | ✅ VERIFIED |
+
+## Phase 2 API coverage
+
+All business routes use the `/api/v1` prefix. Swagger UI is at `/docs` and the machine-readable contract is at `/openapi.json`. Public readiness is at `/health`. The following mappings supplement the original Streamlit matrix.
+
+| Requirements | HTTP workflows | Live HTTPS integration tests in tests/test_api.py |
+| --- | --- | --- |
+| FR-01 to FR-04 | Password challenge, MFA, session identity and logout. Secure, HttpOnly, same-site cookies, server-enforced roles and resource scope. | test_sessions_and_contract, test_account_state_and_login_limits, test_clinical_authorization, test_research_and_operations |
+| FR-05 to FR-06, FR-11 to FR-12 | Encrypted intake, authorized list/detail and replica failover. Provider monitoring and administrator node controls. | test_clinical_authorization, test_research_and_operations; existing crypto tests exercise integrity rejection |
+| FR-07 to FR-09 | Provider directory, scoped grants, immediate revocation, record-bound requests and owner decisions. | test_clinical_authorization |
+| FR-10 | Research cohort, domain counts and downloadable JSON. The API releases pseudonyms, encounter year, age band, recognized domain and extracted diagnosis code. | test_research_and_operations |
+| FR-13 to FR-15 | Synthetic threat simulations, risk evaluation, incident listing and resolution. | test_research_and_operations and existing detector test |
+| FR-16 to FR-18 | Patient-scoped and administrator ledger views, chain verification, isolated tamper simulation and operational compliance indicators. | test_clinical_authorization, test_research_and_operations |

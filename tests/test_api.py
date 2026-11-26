@@ -1,0 +1,225 @@
+"""End-to-end HTTPS tests with isolated SQLite, replicas and generated identities."""
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from http.client import HTTPSConnection
+from http.cookies import SimpleCookie
+from ipaddress import ip_address
+import json
+import secrets
+import socket
+import ssl
+import threading
+import time
+
+import pytest
+import uvicorn
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
+from securecare_api.main import app
+from securecare_api.security import COOKIE
+from securecare_core import auth_mgr, database, cloud_adapter, get_db_connection
+from securecare_core.cloud_storage import CloudStorageAdapter
+
+
+def tls_files(root):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=1)).not_valid_after(now + timedelta(hours=1))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ip_address("127.0.0.1"))]), False)
+            .sign(key, hashes.SHA256()))
+    pem = root / "server.pem"
+    private = root / "server.key"
+    pem.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    private.write_bytes(key.private_bytes(serialization.Encoding.PEM,
+                                          serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return pem, private
+
+
+class Client:
+    def __init__(self, port, context):
+        self.port = port
+        self.context = context
+        self.token = ""
+
+    def call(self, method, path, body=None, status=200, guard=True):
+        headers = {"Content-Type": "application/json"}
+        if guard:
+            headers["X-SecureCare-Request"] = "1"
+        if self.token:
+            headers["Cookie"] = f"{COOKIE}={self.token}"
+        if not path.startswith(("/docs", "/openapi", "/health")):
+            path = "/api/v1" + path
+        with closing(HTTPSConnection("127.0.0.1", self.port, context=self.context, timeout=10)) as conn:
+            conn.request(method, path, json.dumps(body) if body is not None else None, headers)
+            response = conn.getresponse()
+            data = response.read()
+            assert response.status == status, (method, path, response.status)
+            if response.getheader("Set-Cookie"):
+                morsel = SimpleCookie(response.getheader("Set-Cookie"))[COOKIE]
+                assert morsel["secure"] and morsel["httponly"] and morsel["samesite"] == "strict"
+                self.token = morsel.value
+            if path == "/docs":
+                return data.decode()
+            result = json.loads(data)
+            if status >= 400:
+                assert set(result) == {"error"}
+            return result
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "test.db")
+    adapter = CloudStorageAdapter(tmp_path / "replicas")
+    monkeypatch.setattr(cloud_adapter, "cloud_dirs", adapter.cloud_dirs)
+    pem, key = tls_files(tmp_path)
+    context = ssl.create_default_context(cafile=str(pem))
+    config = uvicorn.Config(app, ssl_keyfile=str(key), ssl_certfile=str(pem), log_level="error")
+    server = uvicorn.Server(config)
+    with closing(socket.socket()) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(200):
+                if server.started:
+                    break
+                time.sleep(.025)
+            assert server.started
+            def client():
+                return Client(port, context)
+            yield client
+        finally:
+            server.should_exit = True
+            thread.join(10)
+            assert not thread.is_alive()
+
+
+def account(api, role, name):
+    pwd = secrets.token_urlsafe()
+    identity = auth_mgr.create_user(name, pwd, role, name, f"{name}@example.test")
+    client = api()
+    client.call("POST", "/auth/login", {"username": name, "password": pwd})
+    code = auth_mgr.get_current_totp(identity["totp_secret"])
+    profile = client.call("POST", "/auth/mfa", {"code": code})
+    assert set(profile) == {"username", "role", "full_name"}
+    return client
+
+
+def test_sessions_and_contract(api):
+    c = api()
+    assert c.call("GET", "/health") == {"status": "ok"}
+    assert "Swagger UI" in c.call("GET", "/docs")
+    assert "/api/v1/access-requests" in c.call("GET", "/openapi.json")["paths"]
+    c.call("GET", "/records", status=401)
+    c.call("POST", "/auth/login", {}, status=403, guard=False)
+    assert c.call("POST", "/auth/login", {"password": "private"}, status=422) == {"error": "Invalid request"}
+    pwd = secrets.token_urlsafe()
+    u = auth_mgr.create_user("sam", pwd, "Patient", "Sam", "sam@example.test")
+    login = {"username": "sam", "password": pwd}
+    c.call("POST", "/auth/login", {**login, "password": "wrong"}, status=401)
+    c.call("POST", "/auth/login", login)
+    pending = c.token
+    c.call("GET", "/auth/me", status=401)
+    code = {"code": auth_mgr.get_current_totp(u["totp_secret"])}
+    c.call("POST", "/auth/mfa", code)
+    active = c.token
+    assert active != pending and c.call("GET", "/auth/me")["role"] == "Patient"
+    c.call("POST", "/auth/logout")
+    c.token = active
+    c.call("GET", "/auth/me", status=401)
+    c.token = pending
+    c.call("POST", "/auth/mfa", code, status=401)
+    c.call("POST", "/auth/login", login)
+    c.call("POST", "/auth/mfa", code, status=401)
+    c.call("POST", "/auth/login", login)
+    with closing(get_db_connection()) as db, db:
+        db.execute("UPDATE api_sessions SET expires=0")
+    c.call("POST", "/auth/mfa", code, status=401)
+
+
+def test_clinical_authorization(api):
+    author = account(api, "Provider", "alice")
+    consult = account(api, "Provider", "ben")
+    patient = account(api, "Patient", "pat")
+    other = account(api, "Patient", "tom")
+    body = dict(patient_id="pat", patient_name="Pat", title="Visit", diagnosis="Example",
+                record_type="Cardiology", clinical_data={"patient_name": "Pat"})
+    rid = author.call("POST", "/records", body, 201)["record_id"]
+    route = "/records/" + rid
+    assert patient.call("GET", route)["payload"]["title"] == "Visit"
+    assert "encrypted_dek_b64" not in author.call("GET", "/records")[0]
+    assert other.call("GET", "/records") == []
+    other.call("GET", route, status=403)
+    consult.call("GET", route, status=403)
+    assert consult.call("GET", "/records") == []
+    grant = dict(provider_id="ben", record_type="Cardiology")
+    patient.call("POST", "/consents", {**grant, "patient_id": "tom"}, 422)
+    cid = patient.call("POST", "/consents", grant, 201)["consent_id"]
+    assert len(patient.call("GET", "/consents")) == 1
+    assert len(patient.call("GET", "/providers")) == 2
+    other.call("DELETE", "/consents/" + cid, status=404)
+    consult.call("GET", route)
+    patient.call("DELETE", "/consents/" + cid)
+    consult.call("GET", route, status=403)
+    body = dict(record_id=rid, patient_id="pat", purpose="Consult")
+    consult.call("POST", "/access-requests", {**body, "patient_id": "tom"}, 404)
+    req = consult.call("POST", "/access-requests", body, 201)["request_id"]
+    assert patient.call("GET", "/access-requests")[0]["request_id"] == req
+    assert consult.call("GET", "/access-requests")[0]["request_id"] == req
+    other.call("PATCH", "/access-requests/" + req, {"approved": True}, 404)
+    patient.call("PATCH", "/access-requests/" + req, {"approved": True})
+    consult.call("GET", route)
+    assert any(e["action"] == "READ_RECORD_SUCCESS" for e in patient.call("GET", "/audit"))
+    assert all(e["user_id"] == "tom" for e in other.call("GET", "/audit"))
+    consult.call("GET", "/cloud/nodes")
+    consult.call("GET", "/audit/integrity", status=403)
+
+
+def test_research_and_operations(api):
+    admin = account(api, "Administrator", "admin")
+    researcher = account(api, "Researcher", "research")
+    provider = account(api, "Provider", "doctor")
+    body = dict(patient_id="private-id", patient_name="Private Name", title="Report",
+                record_type="Cardiology", diagnosis="Private Name (ICD-10: I10)",
+                clinical_data={"notes": "Private Name", "age": 32, "nested": {"email": "private"}})
+    rid = provider.call("POST", "/records", body, 201)["record_id"]
+    for client in (admin, researcher):
+        client.call("GET", "/records/" + rid, status=403)
+    for path in ("/research/dataset", "/research/export"):
+        rows = researcher.call("GET", path)
+        assert rows[0]["age_group"] == "30-39" and rows[0]["diagnosis_code"] == "I10"
+        assert "private" not in json.dumps(rows).lower()
+    assert researcher.call("GET", "/research/analytics") == {"Cardiology": 1}
+    researcher.call("GET", "/users", status=403)
+    assert all(set(u) == {"username", "role", "full_name", "email", "is_active", "mfa_enabled"}
+               for u in admin.call("GET", "/users"))
+    simulated = admin.call("POST", "/threats/simulate", {"scenario": "failed_logins"})
+    aid = simulated["alert"]["alert_id"]
+    admin.call("POST", "/threats/" + aid + "/resolve")
+    assert admin.call("GET", "/threats")[0]["status"] == "RESOLVED"
+    provider.call("PATCH", "/cloud/nodes/AWS%20S3", {"status": "OFFLINE"}, 403)
+    admin.call("PATCH", "/cloud/nodes/AWS%20S3", {"status": "OFFLINE"})
+    assert provider.call("GET", "/records/" + rid)["failed_over"]
+    assert admin.call("GET", "/audit")
+    assert admin.call("POST", "/audit/simulate/0")["detected_by_chain"]
+    assert admin.call("GET", "/audit/integrity")["valid"]
+    assert admin.call("GET", "/compliance")["chain_intact"]
+
+def test_account_state_and_login_limits(api):
+    client = account(api, "Patient", "subject")
+    with closing(get_db_connection()) as db, db:
+        db.execute("UPDATE users SET is_active=0 WHERE username='subject'")
+    client.call("GET", "/auth/me", status=401)
+    with closing(get_db_connection()) as db, db:
+        db.execute("UPDATE users SET is_active=1 WHERE username='subject'")
+        db.execute("UPDATE api_sessions SET expires=0")
+    client.call("GET", "/auth/me", status=401)
+    for _ in range(12):
+        client.call("POST", "/auth/login", {"username": "absent", "password": "invalid"}, 401)
+    client.call("POST", "/auth/login", {"username": "absent", "password": "invalid"}, 429)
