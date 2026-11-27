@@ -2,15 +2,19 @@
 
 | Phase | Status | Completion criteria |
 | --- | --- | --- |
-| 1. Project foundation | Awaiting baseline commit | Local main baseline, private configuration, repository guidance and passing core tests |
+| 1. Project foundation | Complete (ade8b63) | Local main baseline, private configuration, repository guidance and passing core tests |
 | 2. FastAPI backend integration | Implemented and verified locally | Versioned services for existing workflows, authenticated sessions and role/consent contract tests |
-| 3. Professional React website and four role-based portals | Planned | Responsive public site and dedicated patient, provider, researcher and administrator routes |
-| 4. Feature integration and UX refinement | Planned | Connect all workflows, compare against Streamlit and verify accessibility and error recovery |
+| 3. Professional React website and four role-based portals | Complete and verified locally | Responsive public site and dedicated patient, provider, researcher and administrator routes |
+| 4. Feature integration and UX refinement | Complete and verified locally | Connect all workflows, compare against Streamlit and verify accessibility and error recovery |
 | 5. Security testing and quality assurance | Planned | Verify isolation, revocation, de-identification, audit integrity, failover and browser journeys |
 | 6. GitHub, CI/CD and documentation | Planned | Establish remote, automated checks, release pipeline and operations guides |
 | 7. Live deployment | Planned | Validate staging, data migration, backups and rollback before production cutover |
 
-Phase 2 verification covered the original 13 tests and four live HTTPS integration tests against isolated SQLite databases. The Phase 1 baseline and Phase 2 commit remain pending while Git metadata is read-only.
+Phase 2 verification covered the original 13 tests and four live HTTPS integration tests against isolated SQLite databases. Verified baseline ade8b63 includes the framework and Phase 2 backend.
+
+Phase 4 passed TypeScript checking, the production build, 17 backend tests, and four-role Edge smoke tests using isolated synthetic data. All four Streamlit dashboards rendered. Windows development HTTPS setup, verification and removal are documented in README.md.
+
+The session checkpoint includes the verified Phase 3 and 4 changes. GitHub synchronization and remote hash verification remain pending.
 
 ## PostgreSQL migration path
 

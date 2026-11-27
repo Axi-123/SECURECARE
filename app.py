@@ -463,7 +463,7 @@ if role == ROLE_PATIENT:
 
         records = record_mgr.get_records_for_patient(user, user["username"])
         consents = consent_mgr.get_patient_consents(user["username"])
-        active_consents = [c for c in consents if c["status"] == "GRANTED"]
+        active_consents = [c for c in consents if c["status"] == "GRANTED" and (not c["expires_at"] or c["expires_at"] > datetime.datetime.now(datetime.timezone.utc).isoformat())]
         requests = consent_mgr.get_requests_for_patient(user["username"])
         pending_requests = [r for r in requests if r["status"] == "PENDING"]
 
@@ -472,7 +472,7 @@ if role == ROLE_PATIENT:
         k1.markdown(f'<div class="kpi-container"><div class="kpi-header">Health Records</div><div class="kpi-metric">{len(records)}</div><div class="kpi-footer">AES-256-GCM encrypted</div></div>', unsafe_allow_html=True)
         k2.markdown(f'<div class="kpi-container"><div class="kpi-header">Active Consents</div><div class="kpi-metric">{len(active_consents)}</div><div class="kpi-footer">Authorized providers</div></div>', unsafe_allow_html=True)
         k3.markdown(f'<div class="kpi-container"><div class="kpi-header">Pending Requests</div><div class="kpi-metric">{len(pending_requests)}</div><div class="kpi-footer">Awaiting review</div></div>', unsafe_allow_html=True)
-        k4.markdown(f'<div class="kpi-container"><div class="kpi-header">Security Status</div><div class="kpi-metric">Normal</div><div class="kpi-footer">Zero Trust enforced</div></div>', unsafe_allow_html=True)
+        k4.markdown(f'<div class="kpi-container"><div class="kpi-header">Clinical specialties</div><div class="kpi-metric">{len(set(r["record_type"] for r in records))}</div><div class="kpi-footer">In your records</div></div>', unsafe_allow_html=True)
 
         st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 
@@ -640,7 +640,7 @@ if role == ROLE_PATIENT:
         ck1, ck2, ck3 = st.columns(3)
         ck1.markdown(f'<div class="kpi-container"><div class="kpi-header">Active Consents</div><div class="kpi-metric">{len(active_c)}</div><div class="kpi-footer">Authorized access</div></div>', unsafe_allow_html=True)
         ck2.markdown(f'<div class="kpi-container"><div class="kpi-header">Revoked Directives</div><div class="kpi-metric">{len(revoked_c)}</div><div class="kpi-footer">Permanently halted</div></div>', unsafe_allow_html=True)
-        ck3.markdown(f'<div class="kpi-container"><div class="kpi-header">Governing Law</div><div class="kpi-metric">HIPAA</div><div class="kpi-footer">45 CFR §164.508 compliant</div></div>', unsafe_allow_html=True)
+        ck3.markdown(f'<div class="kpi-container"><div class="kpi-header">Governing Law</div><div class="kpi-metric">HIPAA</div><div class="kpi-footer">Patient consent directives</div></div>', unsafe_allow_html=True)
 
         st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 
@@ -762,9 +762,9 @@ elif role == ROLE_PROVIDER:
         nodes = cloud_adapter.get_nodes_status()
 
         pk1, pk2, pk3, pk4 = st.columns(4)
-        pk1.markdown(f'<div class="kpi-container"><div class="kpi-header">Authorized Records</div><div class="kpi-metric">{len(authorized)}</div><div class="kpi-footer">Zero Trust compliant</div></div>', unsafe_allow_html=True)
+        pk1.markdown(f'<div class="kpi-container"><div class="kpi-header">Authorized Records</div><div class="kpi-metric">{len(authorized)}</div><div class="kpi-footer">Within your access scope</div></div>', unsafe_allow_html=True)
         pk2.markdown(f'<div class="kpi-container"><div class="kpi-header">Pending Requests</div><div class="kpi-metric">{len([r for r in my_reqs if r["status"] == "PENDING"])}</div><div class="kpi-footer">Outbound requests</div></div>', unsafe_allow_html=True)
-        pk3.markdown(f'<div class="kpi-container"><div class="kpi-header">Cloud Replicas</div><div class="kpi-metric">{len(nodes)}</div><div class="kpi-footer">AWS, Azure, GCP</div></div>', unsafe_allow_html=True)
+        pk3.markdown(f'<div class="kpi-container"><div class="kpi-header">Simulated nodes</div><div class="kpi-metric">{len(nodes)}</div><div class="kpi-footer">AWS, Azure, GCP</div></div>', unsafe_allow_html=True)
         pk4.markdown(f'<div class="kpi-container"><div class="kpi-header">Encryption Standard</div><div class="kpi-metric">AES-256</div><div class="kpi-footer">Authenticated GCM</div></div>', unsafe_allow_html=True)
 
     elif current_nav == "Patient Records":
@@ -870,15 +870,15 @@ elif role == ROLE_PROVIDER:
 # ===================================================================
 elif role == ROLE_RESEARCHER:
     if current_nav in ("Dashboard", "Research Cohorts"):
-        st.markdown('<div class="page-header-title">HIPAA De-Identified Research Cohorts</div>', unsafe_allow_html=True)
-        st.markdown('<div class="page-header-desc">Sanitized datasets stripped of 18 HIPAA direct identifiers in compliance with 45 CFR §164.514(b).</div>', unsafe_allow_html=True)
+        st.markdown('<div class="page-header-title">De-identified Research Cohorts</div>', unsafe_allow_html=True)
+        st.markdown('<div class="page-header-desc">Synthetic research records with pseudonymous subjects and generalized encounter dates.</div>', unsafe_allow_html=True)
 
         records = record_mgr.get_records_for_research(user)
 
         rk1, rk2, rk3 = st.columns(3)
-        rk1.markdown(f'<div class="kpi-container"><div class="kpi-header">Cohort Size</div><div class="kpi-metric">{len(records)}</div><div class="kpi-footer">De-identified subjects</div></div>', unsafe_allow_html=True)
-        rk2.markdown(f'<div class="kpi-container"><div class="kpi-header">Safe Harbor Compliance</div><div class="kpi-metric">100%</div><div class="kpi-footer">Zero direct PHI</div></div>', unsafe_allow_html=True)
-        rk3.markdown(f'<div class="kpi-container"><div class="kpi-header">Research Exemption</div><div class="kpi-metric">Active</div><div class="kpi-footer">GDPR Article 89</div></div>', unsafe_allow_html=True)
+        rk1.markdown(f'<div class="kpi-container"><div class="kpi-header">Cohort Size</div><div class="kpi-metric">{len(records)}</div><div class="kpi-footer">Cohort encounters</div></div>', unsafe_allow_html=True)
+        rk2.markdown(f'<div class="kpi-container"><div class="kpi-header">Subjects</div><div class="kpi-metric">{len(set(r["subject_pseudonym"] for r in records))}</div><div class="kpi-footer">Distinct pseudonyms</div></div>', unsafe_allow_html=True)
+        rk3.markdown(f'<div class="kpi-container"><div class="kpi-header">Domains</div><div class="kpi-metric">{len(set(r["record_type"] for r in records))}</div><div class="kpi-footer">Recorded specialties</div></div>', unsafe_allow_html=True)
 
         st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 
@@ -936,7 +936,7 @@ elif role == ROLE_ADMIN:
 
         # KPI Cards matching Bottom-Left Screenshot
         ak1, ak2, ak3 = st.columns(3)
-        ak1.markdown(f'<div class="kpi-container"><div class="kpi-header">Safety Score</div><div class="kpi-metric">{int(comp["overall_score"])}/100</div><div class="kpi-footer">+5.2% (last 30 days)</div></div>', unsafe_allow_html=True)
+        ak1.markdown(f'<div class="kpi-container"><div class="kpi-header">Safety Score</div><div class="kpi-metric">{int(comp["overall_score"])}/100</div><div class="kpi-footer">Operational checks</div></div>', unsafe_allow_html=True)
         ak2.markdown(f'<div class="kpi-container"><div class="kpi-header">Active Threats</div><div class="kpi-metric">{len(open_alerts)}</div><div class="kpi-footer">{len(critical_alerts)} Critical / High</div></div>', unsafe_allow_html=True)
         ak3.markdown(f'<div class="kpi-container"><div class="kpi-header">MFA Enforcement</div><div class="kpi-metric">{int(comp["mfa_coverage_pct"])}%</div><div class="kpi-footer">Across all users</div></div>', unsafe_allow_html=True)
 
@@ -944,25 +944,11 @@ elif role == ROLE_ADMIN:
 
         # Plotly Threat Detection Trend Line Chart matching Bottom-Left Screenshot
         st.markdown("**Threat Detection Trend**")
-        df_trend = pd.DataFrame({
-            "Day": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-            "Internal Anomalies": [2, 3, 1, 4, 2, 1, 2],
-            "External Threats": [5, 4, 8, 12, 6, 7, 5],
-        })
-
-        fig_trend = go.Figure()
-        fig_trend.add_trace(go.Scatter(
-            x=df_trend["Day"], y=df_trend["External Threats"],
-            mode="lines+markers", name="External Threats",
-            line=dict(color="#2563EB", width=2.5),
-            fill="tozeroy", fillcolor="rgba(37, 99, 235, 0.08)"
-        ))
-        fig_trend.add_trace(go.Scatter(
-            x=df_trend["Day"], y=df_trend["Internal Anomalies"],
-            mode="lines+markers", name="Internal Anomalies",
-            line=dict(color="#D97706", width=2.5),
-            fill="tozeroy", fillcolor="rgba(217, 119, 6, 0.08)"
-        ))
+        df_trend = pd.DataFrame([{"Day": a["timestamp"][:10], "Severity": a["severity"]} for a in alerts],
+                               columns=["Day", "Severity"])
+        trend_counts = df_trend.groupby(["Day", "Severity"]).size().reset_index(name="Alerts")
+        fig_trend = px.bar(trend_counts, x="Day", y="Alerts", color="Severity",
+                           title="Recent logged alerts by day and severity")
         fig_trend.update_layout(
             plot_bgcolor="#FFFFFF",
             paper_bgcolor="#FFFFFF",
@@ -1091,7 +1077,7 @@ if current_nav == "System Architecture":
                 """
                 - **`securecare_core.auth`**: PBKDF2-HMAC-SHA256 password hashing (100,000 iterations) and RFC 6238 TOTP validation.
                 - **`securecare_core.rbac`**: Deny-by-default Zero Trust AccessController evaluating role capabilities and ABAC ownership.
-                - **`securecare_core.crypto`**: AES-256-GCM envelope encryption (256-bit ephemeral DEK wrapped with Master KEK) and HIPAA Safe Harbor de-identification.
+                - **`securecare_core.crypto`**: AES-256-GCM envelope encryption (256-bit ephemeral DEK wrapped with Master KEK) and research de-identification.
                 - **`securecare_core.records`**: Clinical record creation, multicloud replication, and authorized decryption.
                 - **`securecare_core.consent`**: Patient consent directives and out-of-band access request lifecycle.
                 """
@@ -1103,7 +1089,7 @@ if current_nav == "System Architecture":
                 """
                 - **`securecare_core.anomaly_detector`**: Scikit-Learn Isolation Forest scoring access anomalies (0-100) with explainable factors.
                 - **`securecare_core.audit`**: Blockchain-inspired SHA-256 hash-linked audit ledger with bitwise tamper verification.
-                - **`securecare_core.cloud_storage`**: Multicloud abstraction (AWS S3, Azure Blob, GCP) with zero-downtime failover.
+                - **`securecare_core.cloud_storage`**: Local multicloud simulation with replica failover.
                 - **`securecare_core.compliance`**: Continuous monitoring mapping operational controls to HIPAA §164.312 and GDPR.
                 """
             )

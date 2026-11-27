@@ -209,7 +209,16 @@ def test_research_and_operations(api):
     assert admin.call("GET", "/audit")
     assert admin.call("POST", "/audit/simulate/0")["detected_by_chain"]
     assert admin.call("GET", "/audit/integrity")["valid"]
-    assert admin.call("GET", "/compliance")["chain_intact"]
+    report = admin.call("GET", "/compliance")
+    assert report["chain_intact"] and report["records_secured"] == 1
+    controls = {c["title"]: c for c in report["hipaa_controls"]}
+    assert "1 of 1" in controls["Encryption and Decryption"]["evidence"]
+    assert controls["Transmission & Storage Security"]["status"] == "UNASSESSED"
+    with closing(get_db_connection()) as db, db:
+        db.execute("UPDATE records SET auth_tag_b64=''")
+    report = admin.call("GET", "/compliance")
+    assert report["records_secured"] == 0
+    assert any(c["status"] == "REVIEW" and "0 of 1" in c["evidence"] for c in report["hipaa_controls"])
 
 def test_account_state_and_login_limits(api):
     client = account(api, "Patient", "subject")

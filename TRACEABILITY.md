@@ -13,9 +13,9 @@ This document maps all Functional Requirements (**FR-01** through **FR-18**) to 
 | **FR-07** | Fine-grained patient consent granting with category scoping and expiration windows. | `securecare_core/consent.py` (`ConsentManager.grant_consent`) | Patient "Consent Management" page (`app.py`) | `tests/test_securecare.py::test_consent_lifecycle` | ✅ VERIFIED |
 | **FR-08** | Instant patient consent revocation halting provider access downstream in real time. | `securecare_core/consent.py` (`ConsentManager.revoke_consent`) | Patient "Revoke Directive" button (`app.py`) | `tests/test_securecare.py::test_consent_lifecycle` | ✅ VERIFIED |
 | **FR-09** | Out-of-band clinical access request lifecycle (submit, review, approve, deny). | `securecare_core/consent.py` (`ConsentManager.submit_access_request`, `review_access_request`) | Provider "Request Access" & Patient "Review Requests" (`app.py`) | `tests/test_securecare.py::test_access_request_workflow` | ✅ VERIFIED |
-| **FR-10** | HIPAA Safe Harbor de-identification stripping 18 direct identifiers for researchers. | `securecare_core/crypto.py` (`CryptoManager.anonymize_for_research`) | Researcher "HIPAA De-Identified Cohorts" (`app.py`) | `tests/test_securecare.py::test_hipaa_safe_harbor_anonymization` | ✅ VERIFIED |
+| **FR-10** | Research pseudonymization, field suppression and age/date generalization. | `securecare_core/crypto.py` (`CryptoManager.anonymize_for_research`) | Researcher "HIPAA De-Identified Cohorts" (`app.py`) | `tests/test_securecare.py::test_hipaa_safe_harbor_anonymization` | ✅ VERIFIED |
 | **FR-11** | End-to-end encrypted clinical record ingestion and multicloud replication. | `securecare_core/records.py` (`RecordManager.create_record`) | Provider "Ingest Encrypted Record" (`app.py`) | `tests/test_securecare.py::test_multicloud_failover` | ✅ VERIFIED |
-| **FR-12** | Simulated multicloud storage adapters (AWS, Azure, GCP) with zero-downtime failover. | `securecare_core/cloud_storage.py` (`CloudStorageAdapter.retrieve_with_failover`) | Administrator "Multicloud Infrastructure" (`app.py`) | `tests/test_securecare.py::test_multicloud_failover` | ✅ VERIFIED |
+| **FR-12** | Simulated multicloud storage adapters (AWS, Azure, GCP) with simulated replica failover. | `securecare_core/cloud_storage.py` (`CloudStorageAdapter.retrieve_with_failover`) | Administrator "Multicloud Infrastructure" (`app.py`) | `tests/test_securecare.py::test_multicloud_failover` | ✅ VERIFIED |
 | **FR-13** | Scikit-Learn Isolation Forest machine learning model training on baseline healthcare telemetry. | `securecare_core/anomaly_detector.py` (`AnomalyDetector.train_baseline_model`) | Initialized upon core startup & Admin Sentinel | `tests/test_securecare.py::test_isolation_forest_anomaly_detection` | ✅ VERIFIED |
 | **FR-14** | Real-time anomaly detection and normalized 0–100 explainable risk scoring. | `securecare_core/anomaly_detector.py` (`AnomalyDetector.evaluate_telemetry`) | Admin "AI Threat Detection & Sentinel" (`app.py`) | `tests/test_securecare.py::test_isolation_forest_anomaly_detection` | ✅ VERIFIED |
 | **FR-15** | Interactive attack simulation (credential stuffing, bulk exfiltration, off-hours access). | `securecare_core/anomaly_detector.py` (`AnomalyDetector.simulate_threat`) | Admin "Demonstration Threat Simulator" (`app.py`) | `tests/test_securecare.py::test_isolation_forest_anomaly_detection` | ✅ VERIFIED |
@@ -35,3 +35,32 @@ All business routes use the `/api/v1` prefix. Swagger UI is at `/docs` and the m
 | FR-10 | Research cohort, domain counts and downloadable JSON. The API releases pseudonyms, encounter year, age band, recognized domain and extracted diagnosis code. | test_research_and_operations |
 | FR-13 to FR-15 | Synthetic threat simulations, risk evaluation, incident listing and resolution. | test_research_and_operations and existing detector test |
 | FR-16 to FR-18 | Patient-scoped and administrator ledger views, chain verification, isolated tamper simulation and operational compliance indicators. | test_clinical_authorization, test_research_and_operations |
+
+## Phase 3 web interface
+
+| Workflow | React routes | API coverage |
+| --- | --- | --- |
+| Public product and framework | /, /features, /architecture, /documentation, /about | Interactive architecture layers and local API documentation |
+| Identity | /signin, /mfa | Password challenge, TOTP, current identity and logout |
+| Patient | /app/patient/{overview,records,consent,requests,audit} | Authorized records and detail, provider directory, scoped consent and revocation, request decisions and audit history |
+| Provider | /app/provider/{overview,patients,records,intake,requests,sharing,cloud} | Search authorized patients, ingest encrypted records, request access and monitor storage. Shared record links require the recipient's own session and existing read permission. |
+| Researcher | /app/researcher/{overview,datasets,analytics,exports} | De-identified cohort, domain counts and authorized JSON download |
+| Administrator | /app/administrator/{overview,threats,audit,cloud,users,compliance} | Risk simulations and resolution, integrity verification, disposable-copy tamper checks, simulated node status, directory and compliance observations |
+
+Local startup uses Start-SecureCare.ps1. The built React client and FastAPI share a loopback HTTPS origin. Browser smoke coverage is defined in frontend/smoke.cjs and launched by scripts/browser_smoke.py against a disposable synthetic database and ephemeral accounts. Browser validation requires a successful frontend build, Microsoft Edge and Playwright for Node (or SECURECARE_PLAYWRIGHT pointing to its installed module).
+
+Phase 3 verification passed with the installed lockfile: TypeScript, Vite production build, 17 backend tests and live Edge smoke tests covering public navigation, architecture selection, MFA and logout for all four roles, portal routes and the clinical record dialog. Rendered portal overviews and desktop, tablet and mobile home layouts were inspected.
+
+## Phase 4 product verification
+
+| Area | Implemented behavior | Verified result |
+| --- | --- | --- |
+| Patient and provider | Chronological health history, grouped findings and care plans, consent expiry and revocation, patient profiles and new encounters | Edge opened a timeline record, granted and revoked consent, created an encounter from its profile and reopened it using a protected shared link. |
+| Research | Specialty, age band and year filters, encounter and subject statistics, selectable chart grouping, fresh authorization for filtered export | Edge selected a specialty, changed grouping and verified downloaded records against the selected specialty. |
+| Security operations | Alert severity distribution, filterable incident timeline, audit integrity and selectable simulated storage nodes | Edge exercised severity filtering and changed a simulated node state. Backend tests verified chain integrity, isolated tamper detection and replica failover. |
+| Control evidence | Existing compliance API reports MFA enrollment, envelope field coverage, audit checks, consent counts and security events. Unmeasured controls are identified. | An isolated API test removed envelope metadata and confirmed the report changed to REVIEW. |
+| Local trust and compatibility | Optional Windows current-user development trust, fingerprint checks and removal instructions | Strict TLS accepted both loopback names and rejected an unrelated name. All four Streamlit dashboards rendered using temporary synthetic data. |
+
+TypeScript, the production build, all 17 pytest tests and the four-role HTTPS browser suite passed. Mobile navigation and horizontal overflow checks passed in each role. No new API endpoints were required.
+
+The session checkpoint includes the frontend lockfile, local launcher, browser smoke suite and control-evidence checks. Repository exclusions cover runtime data, sensitive extracts, credentials, certificate material and dependency directories.

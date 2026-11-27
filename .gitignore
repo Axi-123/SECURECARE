@@ -81,3 +81,24 @@ htmlcov/
 .DS_Store
 Thumbs.db
 *.swp
+
+# Local API keys, certificate material and sensitive data extracts
+api_keys/
+api-keys/
+*.apikey
+credentials.*
+api_keys.*
+api-keys.*
+*.crt
+*.cer
+*.p7b
+*.p8
+*.der
+datasets/
+sensitive_data/
+sensitive-data/
+*.parquet
+*.dcm
+*.csv
+*.tsv
+*.ndjson
