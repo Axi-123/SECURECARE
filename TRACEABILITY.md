@@ -64,3 +64,16 @@ Phase 3 verification passed with the installed lockfile: TypeScript, Vite produc
 TypeScript, the production build, all 17 pytest tests and the four-role HTTPS browser suite passed. Mobile navigation and horizontal overflow checks passed in each role. No new API endpoints were required.
 
 The session checkpoint includes the frontend lockfile, local launcher, browser smoke suite and control-evidence checks. Repository exclusions cover runtime data, sensitive extracts, credentials, certificate material and dependency directories.
+
+## Hosted demonstration
+
+Application revision `fa2ab16` · [Live service](https://securecare-production.up.railway.app/) · [Narrated walkthrough](https://axi-123.github.io/SECURECARE/demo/)
+
+| Check | Evidence and boundary |
+| --- | --- |
+| Python and API | 18 tests passed, including the lab pilot test in [test_api.py](tests/test_api.py). Isolated synthetic accounts cover two doctors, consent withdrawal, approval expiry, field-level minimum groups and linked correction notices. |
+| Web build | TypeScript and Vite production build passed. |
+| Browser interactions | [Edge smoke suite](scripts/browser_smoke.py) passed against disposable data. Exercises consent changes, encounter creation, sharing, research filtering and admin workflows. |
+| Hosted read-only checks | HTTPS health returned ok. Separate Edge contexts completed password and TOTP login, dashboard navigation, Lab pilot and logout. Patient 6 pages, provider 8, researcher 5 and administrator 7. Session checks returned 401 after logout. |
+| Study release policy | [Policy and provenance](securecare_core/provenance.py) and [role endpoints](securecare_api/pilot.py) enforce eligibility and link versions to packages. Notifications cannot delete prior downloads. |
+| Boundaries | The video uses captured synthetic screens and synthesized narration. Live checks did not mutate clinical data. These checks are neither a penetration test nor evidence of legal certification. |

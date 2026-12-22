@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecureCare | Project demonstration</title>
+<meta name="description" content="See how four roles use SecureCare to manage access to synthetic clinical records. Watch the narrated demonstration and explore the architecture.">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173452;background:#f4f7fb;font:16px/1.6 Inter,system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #dbe4ef}main,nav{width:min(1080px,92%);margin:auto}nav,.links{display:flex;align-items:center;gap:20px;flex-wrap:wrap}nav{padding:15px 0}nav strong{margin-right:auto;font-size:21px;letter-spacing:-.7px}a{color:#174dbd;font-weight:600;text-underline-offset:4px}nav a{text-decoration:none}.primary{padding:8px 14px;background:#1f55c4;color:#fff;border-radius:6px}h1{font-size:clamp(27px,4vw,40px);line-height:1.18;letter-spacing:-1.3px;margin:12px 0}p{color:#425876;margin:10px 0 18px}video{display:block;width:100%;aspect-ratio:16/10;background:#132f4d;border-radius:10px}main{padding:28px 0 45px}small{font-weight:700;letter-spacing:1.4px;color:#076c69}h2{letter-spacing:-.7px;margin-bottom:4px}.links{margin:15px 0 25px;font-size:14px}section{padding:13px 0;border-top:1px solid #cfdae8}img{width:100%;display:block}button{cursor:pointer;background:#fff;color:#174dbd;border:1px solid #c1d0e3;border-radius:6px;padding:9px;font:inherit;font-weight:600}button:hover{background:#e2edff}.chapters{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px;font-size:14px}footer{font-size:14px;color:#50647e}a:focus-visible,button:focus-visible{outline:3px solid #008478;outline-offset:3px}@media(max-width:600px){nav{gap:10px;font-size:13px}nav strong{width:100%}.links{gap:10px}main{padding-top:18px}}
+</style>
+</head>
+<body>
+<header><nav><strong>SecureCare</strong><a href="#architecture">Architecture</a><a href="https://github.com/Axi-123/SECURECARE">GitHub</a><a class="primary" href="https://securecare-production.up.railway.app/">Live app</a></nav></header>
+<main>
+<small>PROJECT DEMONSTRATION &nbsp; / &nbsp; SYNTHETIC DATA</small>
+<h1>Who can see a medical record?</h1>
+<p>Follow one cardiology record through the patient, provider, researcher and administrator portals. Watch without an account or jump to a chapter.</p>
+<video id="demo" controls playsinline preload="metadata" poster="poster.jpg" aria-label="SecureCare narrated project demonstration"><source src="SecureCare-demo.mp4" type="video/mp4"><track label="English" kind="captions" srclang="en" src="demo.vtt"> <a href="SecureCare-demo.mp4">Download the video</a></video>
+<div class="chapters"><button type="button" data-time="26">0:26 &nbsp;Patient</button><button type="button" data-time="54">0:54 &nbsp;Provider</button><button type="button" data-time="81">1:21 &nbsp;Researcher</button><button type="button" data-time="107">1:47 &nbsp;Administrator</button><button type="button" data-time="131">2:11 &nbsp;Architecture</button></div>
+<div class="links"><a href="SecureCare-demo.mp4" download>Download MP4</a><a href="https://github.com/Axi-123/SECURECARE/blob/main/docs/demo/transcript.md">Read transcript</a><a href="https://securecare-production.up.railway.app/signin">Authorized sign-in</a></div>
+<section id="architecture"><h2>How the application works</h2>
+<p>React sends requests over HTTPS to FastAPI. The server checks the session and role, then applies ownership and consent rules for the requested record. The Python core encrypts records, stores application state in SQLite and links audit events so changes can be detected.</p>
+<p>The lab pilot checks individual results before sharing them. A doctor can inspect an unchecked result with a warning. Research releases require verification, approvals and a minimum group size. A correction triggers notices for affected recipients.</p>
+<a href="../assets/securecare-v2.png"><img alt="Lab exchange showing value review, separate clinical and study rules, release tracking and notices" src="../assets/securecare-v2.png"></a>
+<div class="links"><a href="https://securecare-production.up.railway.app/architecture">Interactive architecture</a><a href="https://github.com/Axi-123/SECURECARE/blob/main/TRACEABILITY.md">Test evidence</a></div></section>
+<footer>Academic prototype using synthetic data. The three cloud nodes are simulated. The live app may take time to wake up and requires authorized demo credentials for portal access.</footer>
+</main>
+<script>const demo=document.querySelector('video');document.querySelectorAll('[data-time]').forEach(b=>b.onclick=()=>{demo.currentTime=Number(b.dataset.time);demo.play();demo.scrollIntoView({block:'center'})})</script>
+</body></html>

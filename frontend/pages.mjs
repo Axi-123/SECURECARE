@@ -1,6 +1,6 @@
 // Build only the public site for the project URL on GitHub Pages.
 import {build} from 'vite'
-import {copyFile, mkdir, writeFile} from 'node:fs/promises'
+import {copyFile, mkdir, writeFile, cp} from 'node:fs/promises'
 
 await build({
   mode: 'pages',
@@ -18,3 +18,5 @@ for (const route of ['architecture','documentation','about','features']) {
   await copyFile('dist/pages/index.html','dist/pages/'+route+'/index.html')
 }
 await writeFile('dist/pages/.nojekyll','')
+
+await cp('../docs/demo', 'dist/pages/demo', {recursive:true})
