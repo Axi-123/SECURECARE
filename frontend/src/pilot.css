@@ -1,0 +1,13 @@
+.labPilot{padding:20px;min-width:0;overflow-wrap:anywhere}
+.labPilot fieldset{border:0;padding:0;margin:0;min-width:0}
+.labPilot h3{margin:20px 0 10px;color:#1e3a5f}
+.labPilot p{font-size:14px;line-height:1.5;margin:10px 0}
+.labPilot .scroll{overflow:auto;max-height:520px;margin-bottom:12px}
+.pilotRow,.labPilot td form{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.pilotRow label{font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pilotRow input:not([type=checkbox]),.pilotRow select{border:1px solid #bdcadd;padding:7px;background:white;border-radius:6px;color:#1e3a5f;max-width:100%}
+.pilotRow input[type=number]{width:94px}
+.labPilot input[type=checkbox]{width:16px;height:16px}
+.labPilot td .pilotRow{min-width:230px}
+.labWarning{color:#83430b;background:#fff7e6;padding:10px;border-left:3px solid #d97706;white-space:normal;min-width:180px}
+.labWarning summary{cursor:pointer}

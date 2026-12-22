@@ -14,6 +14,7 @@ async function main(){
   const ctx=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:900}})
   const page=await ctx.newPage()
   const errors=[]
+  assert.equal((await ctx.request.get(origin+'/assets/securecare-v2.png')).status(),200)
   page.on('pageerror',e=>errors.push(e.message))
   for(const slug of ['','features','architecture','documentation','about']){
    await page.goto(origin+'/'+slug)
@@ -40,6 +41,31 @@ async function main(){
    assert(links.length>=4)
    for(const url of links){
     await page.goto(url)
+    if(url.endsWith('/pilot')){
+     const lab=page.locator('.labPilot')
+     await lab.locator('fieldset:enabled').waitFor()
+     if(role==='Patient'){
+      for(const grant of await lab.getByRole('button',{name:'Grant',exact:true}).all()){
+       await grant.click()
+       await lab.locator('fieldset:enabled').waitFor()
+      }
+     }
+     if(role==='Provider'){
+      await lab.getByRole('button',{name:/Open results/}).first().click()
+      await lab.locator('summary').first().waitFor()
+     }
+     if(role==='Administrator'){
+      await lab.getByLabel('Investigator').selectOption({index:1})
+      await lab.getByLabel('Basis').selectOption('consent')
+      await lab.getByLabel('First excluded date').fill('2099-01-01')
+      await lab.getByLabel('Ethics approved').check()
+      await lab.getByLabel('Hospital approved').check()
+      await lab.getByText('Save decision').click()
+      await lab.getByText('Study decision recorded').waitFor()
+      await lab.locator('fieldset:enabled').waitFor()
+      assert(await lab.getByLabel('Ethics approved').isChecked())
+     }
+    }
     await page.locator('.content .panel,.content .metrics').first().waitFor()
     await page.getByText('Loading workspace…',{exact:true}).waitFor({state:'hidden'})
     assert.equal(await page.getByRole('alert').count(),0)

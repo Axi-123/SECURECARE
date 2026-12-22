@@ -1,3 +1,4 @@
+import {Pilot} from './Pilot'
 import {Timeline, ActivityPanel, NodeExplorer, CohortExplorer, PatientProfile} from './insights'
 import { useEffect,useState,type ReactNode } from 'react'
 import {Activity,Archive,BarChart3,BookOpen,ChevronDown,Cloud,ClipboardList,Database,Download,FileClock,FilePlus2,Files,GitBranch,LayoutDashboard,LockKeyhole,LogOut,Menu,Network,PanelLeftClose,PanelLeftOpen,Plus,RefreshCw,ScrollText,Search,ShieldCheck,ShieldAlert,Share2,UserRound,Users,X,type LucideIcon} from 'lucide-react'
@@ -10,11 +11,12 @@ import {ActionDialog,RecordDialog,Table,type Task,type Field,type Column} from '
 type Item=[string,string,LucideIcon,string[]]
 const overview=(...paths:string[]):Item=>['overview','Overview',LayoutDashboard,paths]
 const records:Item=['records','Clinical records',Files,['records']], requests:Item=['requests','Access requests',GitBranch,['access-requests']],audit:Item=['audit','Audit history',FileClock,['audit?limit=200']], nodes:Item=['cloud','Simulated infrastructure',Cloud,['cloud/nodes']]
+const pilot:Item=['pilot','Lab pilot',Activity,[]]
 export const nav:Record<Role,Item[]>={
- Patient:[overview('records','consents','access-requests','audit?limit=20'),['records','Health records',Files,['records']],['consent','Consent management',ShieldCheck,['consents','providers']],requests,audit],
- Provider:[overview('records','access-requests'),['patients','Patient search',Search,['records']],records,['intake','Record creation',FilePlus2,[]],requests,['sharing','Secure sharing',Share2,['records']],nodes],
- Researcher:[overview('research/dataset'),['datasets','Anonymized datasets',Database,['research/dataset']],['analytics','Cohort analytics',BarChart3,['research/dataset']],['exports','Authorized exports',Download,[]]],
- Administrator:[overview('compliance','threats?limit=200','cloud/nodes'),['threats','AI threat monitoring',ShieldAlert,['threats?limit=200']],audit,nodes,['users','User directory',Users,['users']],['compliance','Compliance',ClipboardList,['compliance']]]
+ Patient:[overview('records','consents','access-requests','audit?limit=20'),['records','Health records',Files,['records']],['consent','Consent management',ShieldCheck,['consents','providers']],requests,audit,pilot],
+ Provider:[overview('records','access-requests'),['patients','Patient search',Search,['records']],records,['intake','Record creation',FilePlus2,[]],requests,['sharing','Secure sharing',Share2,['records']],nodes,pilot],
+ Researcher:[overview('research/dataset'),['datasets','Anonymized datasets',Database,['research/dataset']],['analytics','Cohort analytics',BarChart3,['research/dataset']],['exports','Authorized exports',Download,[]],pilot],
+ Administrator:[overview('compliance','threats?limit=200','cloud/nodes'),['threats','AI threat monitoring',ShieldAlert,['threats?limit=200']],audit,nodes,['users','User directory',Users,['users']],['compliance','Compliance',ClipboardList,['compliance']],pilot]
 }
 const cloud=['AWS S3','Azure Blob','Google Cloud Storage'],domains=['Cardiology','Genomics','Endocrinology','Pulmonology','Neurology','Oncology']
 const options=(v:string[]):[string,string][]=>v.map(x=>[x,x])
@@ -51,6 +53,7 @@ function Workspace({user,item,shared}:{user:Person;item:Item;shared?:string}){
  const recordsTable=()=>table('Authorized encounters',recs,recCols,'record_type',inspect)
  const reqTable=()=>table('Request register',reqs,cols('record_id','purpose','requester_id','status','decision_note'),'status',r=>!provider&&r.status==='PENDING'?action('Review',()=>mutate('Review request','/access-requests/'+r.request_id,'PATCH',[{...field('decision','Decision'),options:options(['Approve','Deny'])},{...field('decision_note','Decision note (optional)'),optional:true,type:'textarea'}],v=>({approved:v.decision==='Approve',decision_note:v.decision_note}))):null)
  let content:ReactNode=null,primary:ReactNode=null
+ if(slug==='pilot')content=<Pilot role={user.role}/>
  if(slug==='overview'){
  if(admin){content=<><Metrics items={ [['Complete envelopes',Number(report.records_secured)],['Open critical alerts',Number(report.critical_alerts_open)],['Audit integrity',!report.chain_intact?'Review':report.verified_blocks?'Verified':'Empty ledger'],['MFA coverage',String(report.mfa_coverage_pct)+'%']]}/><div className="dashboard-grid"><Chart name="Recent alerts by severity" data={counts(alerts,'severity')}/><ActivityPanel incidents rows={alerts}/></div><NodeExplorer rows={infra}/></>}
  else if(user.role==='Researcher'){content=<CohortExplorer rows={cohort}/>}

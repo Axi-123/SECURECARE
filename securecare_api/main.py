@@ -5,6 +5,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from . import pilot
+from securecare_core import provenance
 from securecare_core import AccessControlError, cloud_adapter, get_db_connection, init_db
 from . import schemas, security, workflows
 
@@ -12,6 +14,7 @@ from . import schemas, security, workflows
 @asynccontextmanager
 async def lifespan(app):
     init_db()
+    provenance.initialize()
     security.init_sessions()
     cloud_adapter.init_cloud_nodes()
     yield
@@ -22,6 +25,7 @@ app = FastAPI(title="SecureCare API", version="1.0.0", lifespan=lifespan,
                 "session cookie. Supply X-SecureCare-Request with value 1 on writes.",
     responses={code: {"model": schemas.Error} for code in (401, 403, 404, 422, 429, 500, 503)})
 app.include_router(security.router, prefix="/api/v1")
+app.include_router(pilot.router, prefix="/api/v1")
 app.include_router(workflows.router, prefix="/api/v1")
 
 

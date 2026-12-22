@@ -53,12 +53,14 @@ class AuditLedger:
         details: Optional[Dict[str, Any]] = None,
         ip_address: str = "127.0.0.1",
         db_path: Optional[str | Path] = None,
+        connection: Optional[sqlite3.Connection] = None,
     ) -> Dict[str, Any]:
         """Append an immutable hash-linked entry to the audit ledger."""
-        conn = get_db_connection(db_path)
+        conn = connection if connection is not None else get_db_connection(db_path)
         cur = conn.cursor()
 
-        cur.execute("BEGIN IMMEDIATE")
+        if connection is None:
+            cur.execute("BEGIN IMMEDIATE")
         # Get latest block to link previous hash
         cur.execute("SELECT block_index, block_hash FROM audit_ledger ORDER BY block_index DESC LIMIT 1")
         last_block = cur.fetchone()
@@ -108,8 +110,9 @@ class AuditLedger:
                 block_hash,
             ),
         )
-        conn.commit()
-        conn.close()
+        if connection is None:
+            conn.commit()
+            conn.close()
 
         return {
             "block_index": block_index,

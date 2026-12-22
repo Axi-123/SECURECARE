@@ -232,3 +232,68 @@ def test_account_state_and_login_limits(api):
     for _ in range(12):
         client.call("POST", "/auth/login", {"username": "absent", "password": "invalid"}, 401)
     client.call("POST", "/auth/login", {"username": "absent", "password": "invalid"}, 429)
+
+
+def test_lab_pilot(api):
+    from datetime import date
+    patient = account(api, "Patient", "patient_demo")
+    doctors = [account(api, "Provider", name) for name in ("docone", "doctwo")]
+    office = account(api, "Administrator", "office")
+    scientist = account(api, "Researcher", "research_demo")
+    other = account(api, "Researcher", "otheruser")
+    care = dict(purpose="care", patient="patient_demo")
+    study = dict(purpose="study")
+    package = "/pilot/package"
+    doctors[0].call("POST", package, care, 403)
+    scientist.call("POST", package, study, 403)
+    patient.call("POST", "/pilot/entry", dict(field="Glucose", value=89))
+    queue = office.call("GET", "/pilot")["queue"]
+    held = next(r for r in queue if r["issue"] == "Manual entry")
+    path = "/pilot/review/" + str(held["id"])
+    patient.call("POST", path, dict(action="confirm"), 403)
+    office.call("POST", path, dict(action="check"), 409)
+    office.call("POST", path, dict(action="confirm"))
+    office.call("POST", path, dict(action="check"))
+    office.call("POST", path, dict(action="reject"))
+    for doctor, name in zip(doctors, ("docone", "doctwo")):
+        patient.call("POST", "/pilot/permission", dict(purpose="care", recipient=name, allowed=True))
+        rows = doctor.call("POST", package, care)["values"]
+        assert {r["grade"] for r in rows} == {"A","B","C"}
+        assert all("warning" in r and "value" not in r for r in rows if r["grade"]=="C")
+    approval = dict(researcher="research_demo", ethics=True, hospital=True, basis="consent",
+                    expiry=(date.today()+timedelta(days=5)).isoformat(), minimum="B", group_size=3,
+                    fields=["Haemoglobin"], patients=["patient_demo","pilot_02","pilot_03"])
+    for invalid in [dict(hospital=False), dict(ethics=False), dict(basis="pending"),
+                    dict(expiry=date.today().isoformat()), dict(group_size=4), {}]:
+        office.call("POST", "/pilot/study", approval | invalid)
+        scientist.call("POST", package, study, 403)
+    permission = dict(purpose="study", recipient="LAB-01", allowed=True)
+    patient.call("POST", "/pilot/permission", permission)
+    other.call("POST", package, study, 403)
+    result = scientist.call("POST", package, study)
+    assert len(result["values"]) == 3
+    assert office.call("GET","/pilot")["study"]["fields"] == ["Haemoglobin"]
+    assert result["manifest"]["excluded"]["Unchecked"] == 1
+    with closing(get_db_connection()) as db:
+        count = db.execute("SELECT COUNT(*) FROM pilot_omissions WHERE package=?",
+                           (result["package"],)).fetchone()[0]
+        assert count == sum(result["manifest"]["excluded"].values())
+    for item in result["values"]:
+        assert set(item) == {"subject","field","unit","value","date","grade"}
+        assert item["grade"] == "A" and item["date"] != date.today().isoformat()
+    office.call("POST", "/pilot/study", approval | dict(fields=["Haemoglobin","Glucose"]))
+    mixed = scientist.call("POST", package, study)
+    assert mixed["manifest"]["excluded"]["Below minimum group size"] == 1
+    assert len(mixed["values"]) == 3
+    patient.call("POST", "/pilot/permission", permission | dict(allowed=False))
+    office.call("POST", "/pilot/study", approval | dict(basis="waiver"))
+    scientist.call("POST", package, study, 403)
+    assert {n["package"] for n in scientist.call("GET", "/pilot")["notices"]} == {mixed["package"],result["package"]}
+    ident = next(r["id"] for r in queue if r["report"]=="LAB-0")
+    office.call("POST", f"/pilot/review/{ident}", dict(action="correct", value=13))
+    for client in [*doctors, scientist]:
+        assert any(n["reason"]=="Replaced" for n in client.call("GET", "/pilot")["notices"])
+    assert not other.call("GET", "/pilot")["notices"]
+    patient.call("POST", "/pilot/permission", dict(purpose="care",recipient="docone",allowed=False))
+    doctors[0].call("POST", package, care, 403)
+    assert all(r.get("value") != 12.4 for r in doctors[1].call("POST", package, care)["values"])
