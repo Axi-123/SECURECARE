@@ -28,9 +28,9 @@ def main():
         for role in ("PATIENT", "PROVIDER", "RESEARCHER", "ADMIN"):
             os.environ[f"SECURECARE_{role}_PASSWORD"] = secrets.token_urlsafe()
             os.environ[f"SECURECARE_{role}_TOTP_SECRET"] = base64.b32encode(secrets.token_bytes(20)).decode()
-        from securecare_core import DEMO_USERS, seed_database
-        from securecare_api.web import app
-        seed_database()
+        from securecare_core import DEMO_USERS
+        from hosted import application
+        app = application()
         certificate(Path(temp))
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
